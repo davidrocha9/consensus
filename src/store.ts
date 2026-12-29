@@ -48,6 +48,7 @@ export class Store {
         return [`### Moderator check`, event.check.statement, agents.join("\n"), ...(event.check.open ? [`Still open: ${event.check.open}`] : [])].join("\n\n");
       }
       case "tally": return `**${event.accepted} of ${event.total} aligned.**`;
+      case "comment": return `### You\n\n${event.text}`;
       case "dropped": return `*${name} left the debate.*`;
       case "report": return `## Report\n\n${event.text}`;
       case "end": return `**Outcome: ${event.outcome.replaceAll("-", " ")}**${event.conclusion ? `\n\n${event.conclusion}` : ""}`;

@@ -2,6 +2,10 @@ import type { Agent, Check, ContextFile } from "./types.ts";
 
 export interface Entry { speaker: string; round: number; text: string }
 
+/** How the person watching appears in the transcript. */
+export const USER = "The user (who asked the question; not a participant)";
+const commented = (entries: Entry[], round?: number) => entries.some((e) => e.speaker === USER && (round === undefined || e.round === round));
+
 export const checkSchema = (names: string[]) => ({
   type: "object",
   properties: {
@@ -75,7 +79,7 @@ ${transcriptBlock(entries)}
 This is round ${round}. Everyone is now thinking independently about the discussion so far and answering at the same time, so you cannot see the others' new answers.
 
 In under 170 words, say what you think now. Respond to the claim by another participant that matters most, naming them${round > 1 ? ", and address the moderator's open question if there is one" : ""}. Do not repeat points already made. If you change your position, say exactly which argument changed it. Do not move just to meet the others halfway.
-
+${commented(entries, round - 1) ? "\nThe user commented after the last round. Address what they said: take their facts, priorities and constraints into account, and answer their questions. If you think they are mistaken, say so and why; do not change your position only to please them.\n" : ""}
 End with exactly these two lines:
 STANCE: HOLD or REVISE
 POSITION: <your current position in one sentence of at most 20 words>`;
@@ -88,7 +92,7 @@ Round ${round} has finished. Check whether the participants (${names.join(", ")}
 
 Write the single statement that best captures a shared answer to the topic. It must actually answer the topic; never hide a real disagreement behind vague wording. If they are still apart, state the best-supported answer.
 Then judge each participant: agrees is true only if their latest view supports the whole statement. Differences of emphasis are fine; a different answer, or an unmet condition they called essential, is not. When in doubt, use false.
-Finally, give the most important open question for the next round.`;
+${commented(entries) ? "The user's comments are context for what the answer must cover. They are not a participant's view, so never count them as agreement or disagreement.\n" : ""}Finally, give the most important open question for the next round.`;
 
 export const reportPrompt = (topic: string, entries: Entry[], result: string, conclusion?: string) => `${topicBlock(topic)}
 
@@ -96,7 +100,7 @@ ${transcriptBlock(entries)}
 
 Result, as counted by the app: ${result}
 ${conclusion ? `\n<statement>\n${conclusion}\n</statement>\n` : ""}
-Write the closing report in under 250 words, with these parts (translate their labels into the debate language): Conclusion, Key arguments, What changed minds, Remaining disagreement. Translate the result without changing its meaning. If there was no consensus, say so plainly and describe where each participant ended up.`;
+Write the closing report in under 250 words, with these parts (translate their labels into the debate language): Conclusion, Key arguments, What changed minds, Remaining disagreement. Translate the result without changing its meaning. If there was no consensus, say so plainly and describe where each participant ended up.${commented(entries) ? " Where the user's comments influenced the discussion, say how." : ""}`;
 
 /** Splits the trailing STANCE/POSITION lines from the visible text. */
 export function parseStatement(raw: string, previous?: string) {

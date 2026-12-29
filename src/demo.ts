@@ -6,7 +6,7 @@ export const DEMO: DebateConfig = {
     { id: "agent-1", name: "Opus", provider: "claude", model: "1" },
     { id: "agent-2", name: "Sol", provider: "codex", model: "2" },
     { id: "agent-3", name: "Haiku", provider: "claude", model: "3" },
-    { id: "agent-4", name: "Astra", provider: "codex", model: "4" },
+    { id: "agent-4", name: "Neon", provider: "gemini", model: "4" },
   ],
 };
 
@@ -28,7 +28,7 @@ export function demoProviders(speed = 1): Record<ProviderId, Pick<Provider, "ask
   const ask = async ({ model, web, schema, signal, onLookup, onDelta }: AskRequest) => {
     if (schema) {
       await wait(3500, signal);
-      const agreed = [["Opus", "Haiku", "Astra"], DEMO.agents.map((a) => a.name)][Math.min(checks++, 1)]!;
+      const agreed = [["Opus", "Haiku", "Neon"], DEMO.agents.map((a) => a.name)][Math.min(checks++, 1)]!;
       return JSON.stringify({
         statement: "By structure a hot dog is a sandwich; in everyday speech it goes by its own name.",
         open: agreed.length === DEMO.agents.length ? "" : "Should everyday usage or structure decide the category?",
@@ -52,5 +52,5 @@ export function demoProviders(speed = 1): Record<ProviderId, Pick<Provider, "ask
     const [text, position] = LINES[model]![Math.min(turn, 2)]!;
     return `${text}\nSTANCE: ${turn && (turn === 2 || Number(model) > 2) ? "REVISE" : "HOLD"}\nPOSITION: ${position}`;
   };
-  return { claude: { ask }, codex: { ask } };
+  return { claude: { ask }, codex: { ask }, gemini: { ask } };
 }

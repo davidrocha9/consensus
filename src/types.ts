@@ -1,4 +1,4 @@
-export type ProviderId = "claude" | "codex";
+export type ProviderId = "claude" | "codex" | "gemini";
 
 export interface Model {
   provider: ProviderId;
@@ -91,6 +91,9 @@ export type DebateEvent =
   | { type: "message"; agentId: string; round: number; text: string; position: string; revised: boolean; lookups: string[] }
   | { type: "check"; round: number; check: Check }
   | { type: "tally"; round: number; accepted: number; total: number; passed: boolean }
+  /** The debate is holding for the user's thoughts on the round. The next phase means it moved on. */
+  | { type: "waiting"; round: number }
+  | { type: "comment"; round: number; text: string }
   | { type: "failure"; agentId: string; error: string; canDrop: boolean }
   | { type: "dropped"; agentId: string }
   | { type: "paused"; paused: boolean }

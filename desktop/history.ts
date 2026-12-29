@@ -55,7 +55,7 @@ async function digest(id: string, root?: string): Promise<Digest> {
   const [, day, h, m, s] = /^(\d{4}-\d\d-\d\d)T(\d\d)(\d\d)(\d\d)/.exec(id) ?? [];
   const passages = events.flatMap(({ event }) =>
     event.type === "message" ? [event.position, event.text] : event.type === "check" ? [event.check.statement, event.check.open]
-      : event.type === "report" ? [event.text] : event.type === "end" ? [event.conclusion] : []);
+      : event.type === "report" || event.type === "comment" ? [event.text] : event.type === "end" ? [event.conclusion] : []);
   const fresh: Digest = {
     stamp,
     past: { id, topic: config.topic, at: Date.parse(`${day}T${h}:${m}:${s}Z`), outcome: end?.type === "end" ? end.outcome : undefined },

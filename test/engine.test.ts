@@ -13,7 +13,7 @@ const kind = (r: AskRequest) =>
 const check = (aligned: string, all = "ABC", statement = "Do X") =>
   JSON.stringify({ statement, open: "Why?", agents: [...all].map((name) => ({ name, agrees: aligned.includes(name), note: "because" })) });
 
-function setup(answer: (kind: string, request: AskRequest) => string | Promise<string>, over: Partial<DebateConfig> = {}, choice: FailureChoice = "end") {
+function setup(answer: (kind: string, request: AskRequest) => string | Promise<string>, over: Partial<DebateConfig> = {}, choice: FailureChoice = "end", onRoundEnd?: (round: number) => Promise<string | undefined>) {
   const events: DebateEvent[] = [];
   const requests: AskRequest[] = [];
   const failures: string[] = [];
@@ -28,8 +28,8 @@ function setup(answer: (kind: string, request: AskRequest) => string | Promise<s
     agents: ["a", "b", "c"].map((id) => ({ id, name: id.toUpperCase(), provider: "claude", model: id })), ...over,
   };
   const debate = new Debate({
-    config, providers: { claude: provider, codex: provider }, emit: (e) => events.push(e),
-    onFailure: async (id) => (failures.push(id), choice),
+    config, providers: { claude: provider, codex: provider, gemini: provider }, emit: (e) => events.push(e),
+    onFailure: async (id) => (failures.push(id), choice), onRoundEnd,
   });
   return { debate, events, requests, failures, end: () => events.at(-1) as Extract<DebateEvent, { type: "end" }> };
 }
@@ -166,6 +166,34 @@ test("stop interrupts everything and skips the report", async () => {
 test("stopping during the report keeps the consensus result", async () => {
   const t = setup((k, r) => (k === "check" ? check("ABC") : k === "report" ? (setImmediate(() => t.debate.stop()), hang(r)) : ""));
   assert.equal(await t.debate.run(), "consensus");
+});
+
+test("the user's thoughts after a round reach every later turn, and only those", async () => {
+  const asked: number[] = [];
+  const t = setup((k) => (k === "check" ? check("A") : ""), {}, "end", async (round) => (asked.push(round), round ? " Budget is 10k " : "  "));
+  assert.equal(await t.debate.run(), "no-consensus");
+  assert.deepEqual(asked, [0, 1], "not asked after the last round");
+  assert.deepEqual(t.events.filter((e) => e.type === "comment"), [{ type: "comment", round: 1, text: "Budget is 10k" }]);
+  const told = t.requests.map((r) => r.prompt.includes("Budget is 10k"));
+  const first = told.indexOf(true);
+  assert.equal(first, 7); // 3 openings, 3 replies, 1 check
+  assert.ok(told.slice(first).every(Boolean));
+  assert.deepEqual(t.requests.map((r) => r.prompt.includes("The user commented after the last round")), told.map((_, i) => i >= 7 && i < 10));
+});
+
+test("consensus does not wait for a comment", async () => {
+  const asked: number[] = [];
+  const t = setup((k) => (k === "check" ? check("ABC") : ""), {}, "end", async (round) => void asked.push(round));
+  assert.equal(await t.debate.run(), "consensus");
+  assert.deepEqual(asked, [0]);
+});
+
+test("the debate can be ended or stopped while it waits for a comment", async () => {
+  for (const [how, outcome] of [["finish", "ended-by-user"], ["stop", "stopped"]] as const) {
+    const t = setup(() => "", {}, "end", () => (setImmediate(() => t.debate[how]()), new Promise(() => {})));
+    assert.equal(await t.debate.run(), outcome);
+    assert.equal(t.events.some((e) => e.type === "report"), how === "finish");
+  }
 });
 
 test("pause holds the next turn until resumed", async () => {

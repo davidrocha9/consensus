@@ -75,7 +75,7 @@ test("every agent gets the files every turn; the moderator and the saved config 
     agents: ["a", "b"].map((id) => ({ id, name: id.toUpperCase(), provider: "claude", model: id })),
   };
   const store = new Store(config, dir);
-  await new Debate({ config, providers: { claude: provider, codex: provider }, emit: store.handle, onFailure: async () => "end" }).run();
+  await new Debate({ config, providers: { claude: provider, codex: provider, gemini: provider }, emit: store.handle, onFailure: async () => "end" }).run();
   const [moderator, agents] = [requests.filter((r) => r.system.includes("neutral moderator")), requests.filter((r) => !r.system.includes("neutral moderator"))];
   assert.deepEqual([agents.length, moderator.length], [4, 2]);
   assert.ok(agents.every((r) => r.prompt.startsWith("<documents>") && r.prompt.includes("SECRET-FIGURE") && r.system.includes("never put their text")));

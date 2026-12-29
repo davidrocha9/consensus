@@ -1,14 +1,13 @@
 import { clock, OUTCOMES } from "./options.ts";
-import { PLATES, type Mood, type Seat } from "./scene.ts";
-import { MODERATOR, type DebateEvent, type Outcome, type ProviderId } from "./types.ts";
+import { characterAt, PLATES, type Mood, type Seat } from "./scene.ts";
+import { MODERATOR, type DebateEvent, type Outcome } from "./types.ts";
 
 const TALK_MS = 5000;
 
-/** What the stage needs to know about one participant. The moderator has no provider. */
+/** What the stage needs to know about one participant. */
 export interface Performer {
   id: string;
   name: string;
-  provider?: ProviderId;
   position: string;
   startedAt?: number;
   answeredAt?: number;
@@ -46,7 +45,7 @@ export function seatOf(row: Performer, index: number, { phase, outcome, paused, 
   else if (host) bubble = outcome ? OUTCOMES[outcome] : tally ? `${tally.accepted} of ${tally.total} aligned` : "Welcome!";
   else if (last && row.agrees !== undefined) bubble = row.agrees ? "✓ aligned" : "✗ not yet";
   return {
-    kind: host ? "host" : row.provider!, name: row.name, color: host ? [214, 218, 230] : PLATES[index % PLATES.length]!,
+    kind: host ? "host" : characterAt(index), name: row.name, color: host ? [214, 218, 230] : PLATES[index % PLATES.length]!,
     mood, bubble, aligned: row.dropped ? undefined : row.agrees,
   };
 }

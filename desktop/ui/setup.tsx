@@ -1,9 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Setup } from "../../src/last-setup.ts";
-import { defaultEffort, LANGUAGES, LOGIN, MAX_AGENTS, MIN_AGENTS, nameAgents, PERSONAS, ROUNDS, RULES, usage, type SetupAgent } from "../../src/options.ts";
-import { PLATES } from "../../src/scene.ts";
-import type { Connection, Model } from "../../src/types.ts";
+import { defaultEffort, LANGUAGES, LOGIN, MAX_AGENTS, MIN_AGENTS, nameAgents, PERSONAS, PROVIDER_NAMES, ROUNDS, RULES, usage, type SetupAgent } from "../../src/options.ts";
+import { characterAt, PLATES } from "../../src/scene.ts";
+import type { Connection, Model, ProviderId } from "../../src/types.ts";
 import type { FileInfo, Files } from "../api.ts";
 import { api, reason } from "./bridge.ts";
 import { Choice, Menu, Picker, useSlide } from "./controls.tsx";
@@ -131,7 +131,7 @@ const tokens = (characters: number) => {
   return n < 1000 ? "under 1k tokens" : `about ${Math.round(n / 1000)}k tokens`;
 };
 
-/** Silent when both accounts are fine. */
+/** Silent when every account is fine. One that is not installed is only mentioned quietly once another works. */
 function Accounts({ connections, error, reconnect }: { connections?: Connection[]; error?: string; reconnect: () => Promise<void> }) {
   const [working, setWorking] = useState("");
   const [problem, setProblem] = useState("");
@@ -148,12 +148,13 @@ function Accounts({ connections, error, reconnect }: { connections?: Connection[
     }
   };
   if (error) return <p class="notice error" role="alert"><Icon name="alert" />{error}<button type="button" onClick={() => void reconnect()}><Icon name="retry" />Try again</button></p>;
-  if (!connections) return <p class="notice muted" role="status"><Icon name="busy" />Finding your Claude and Codex models</p>;
+  if (!connections) return <p class="notice muted" role="status"><Icon name="busy" />Finding your Claude, Codex and Gemini models</p>;
+  const quiet = (c: Connection) => c.state === "missing" && connections.some((other) => other.state === "ready");
   return (
     <>
       {connections.filter((c) => c.state !== "ready" || c.metered).map((c) => (
-        <p key={c.provider} class="notice warn">
-          <Icon name="warning" /><span>{c.label}: {c.detail}</span>
+        <p key={c.provider} class={quiet(c) ? "notice muted" : "notice warn"}>
+          <Icon name={quiet(c) ? "add" : "warning"} /><span>{c.label}: {c.detail}</span>
           {c.state === "signed-out" && (
             <button type="button" disabled={Boolean(working)} onClick={() => void retry(c.label, () => api.signIn(c.provider))}>
               <Icon name={working === c.label ? "busy" : "signIn"} />{working === c.label ? "Finish in your browser" : "Sign in"}
@@ -195,8 +196,8 @@ function Lineup({ setup, models, change }: PartProps) {
     });
   };
   const add = () => change({ agents: [...agents, agentFor(models.find((m) => m.provider !== agents.at(-1)!.provider) ?? models[0]!)] });
-  const modelItems = (["claude", "codex"] as const).flatMap((provider) => models.filter((m) => m.provider === provider)
-    .map((m) => ({ value: `${provider}:${m.id}`, label: m.name, note: m.description, group: provider === "claude" ? "Claude" : "Codex" })));
+  const modelItems = (Object.keys(PROVIDER_NAMES) as ProviderId[]).flatMap((provider) => models.filter((m) => m.provider === provider)
+    .map((m) => ({ value: `${provider}:${m.id}`, label: m.name, note: m.description, group: PROVIDER_NAMES[provider] })));
   return (
     <ul ref={list} class="lineup" aria-label="Agents">
       {agents.map((agent, i) => {
@@ -204,7 +205,7 @@ function Lineup({ setup, models, change }: PartProps) {
         const model = models.find((m) => m.provider === agent.provider && m.id === agent.model)!;
         const persona = agent.persona === undefined ? "none" : Object.entries(PERSONAS).find(([, text]) => text === agent.persona)?.[0] ?? "custom";
         const details = [agent.name && model.name, agent.effort, persona !== "none" && persona].filter(Boolean).join(", ");
-        const sprite = <Sprite kind={agent.provider} color={PLATES[i % PLATES.length]!} />;
+        const sprite = <Sprite kind={characterAt(i)} color={PLATES[i % PLATES.length]!} />;
         const few = agents.length <= MIN_AGENTS;
         return (
           <li key={key} data-slide={key}>

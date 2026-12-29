@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import { SPRITES, type Rgb } from "../src/scene.ts";
+import { inkOf, PLATES, SPRITES } from "../src/scene.ts";
 import manifest from "../package.json" with { type: "json" };
 
 const root = join(import.meta.dir, "..");
@@ -20,7 +20,7 @@ async function bundle(entry: string, out: string, target: "node" | "browser", fo
   await Bun.write(join(dist, out), result.outputs[0]!);
 }
 
-/** The Claude and Codex characters side by side on the stage backdrop. */
+/** Two of the characters side by side on the stage backdrop. */
 function icon(size: number): Buffer {
   const color = (px: number, py: number): number[] => {
     // A 32-unit canvas; macOS icons keep a margin and round their corners.
@@ -28,13 +28,11 @@ function icon(size: number): Buffer {
     const [cx, cy] = [Math.max(9, Math.min(23, x)), Math.max(9, Math.min(23, y))];
     if (Math.hypot(x - cx, y - cy) > 6) return [0, 0, 0, 0];
     if (y >= 22) return [...(y < 23 ? [226, 160, 96] : [176, 112, 64]), 255];
-    for (const [kind, left] of [["claude", 4.5], ["codex", 16.5]] as const) {
+    for (const [kind, left, color] of [["cat", 4.5, PLATES[0]!], ["fox", 16.5, PLATES[5]!]] as const) {
       const [sx, sy] = [Math.floor(x - left), Math.floor(y - 11)];
-      const pixel = SPRITES[kind].pixels[sy]?.[sx];
+      const pixel = SPRITES[kind][sy]?.[sx];
       if (!pixel || pixel === ".") continue;
-      const { colors } = SPRITES[kind];
-      const own: Rgb = pixel === "E" ? (kind === "claude" ? [24, 20, 30] : [245, 243, 238]) : pixel === "K" ? [255, 205, 90] : colors[pixel] ?? colors.O!;
-      return [...own, 255];
+      return [...inkOf(kind, pixel, color), 255];
     }
     return [50, 32, 74, 255];
   };

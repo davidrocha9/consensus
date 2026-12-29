@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "preact/hooks";
-import { paintStage, seating, SPRITES, type Label, type Rgb, type Seat } from "../../src/scene.ts";
+import { inkOf, paintStage, seating, SPRITES, type Label, type Rgb, type Seat } from "../../src/scene.ts";
 import { seatOf } from "../../src/seat.ts";
 import { MODERATOR } from "../../src/types.ts";
 import type { DebateView } from "./view.ts";
@@ -114,13 +114,11 @@ export function Stage({ view, size, pick }: { view: DebateView; size: StageSize;
 export function Sprite({ kind, color }: { kind: Seat["kind"]; color: Rgb }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const { pixels, colors } = SPRITES[kind];
     const context = ref.current!.getContext("2d")!;
     context.clearRect(0, 0, 11, 11);
-    pixels.forEach((line, y) => [...line].forEach((p, x) => {
+    SPRITES[kind].forEach((line, y) => [...line].forEach((p, x) => {
       if (p === ".") return;
-      const eye: Rgb = kind === "claude" ? [24, 20, 30] : [245, 243, 238];
-      context.fillStyle = css(p === "E" ? eye : p === "K" ? color : p === "M" ? colors.O ?? colors.V! : colors[p]!);
+      context.fillStyle = css(inkOf(kind, p, color));
       context.fillRect(x, y, 1, 1);
     }));
   }, [kind, color]);

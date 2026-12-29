@@ -35,6 +35,16 @@ test("a failure waits for the user and clears on retry", () => {
   assert.equal(view.failure, undefined);
 });
 
+test("a comment belongs to its round, and the wait ends with the next phase", () => {
+  const view = new DebateView({ ...DEMO, files: undefined });
+  view.apply({ type: "waiting", round: 0 }, 1);
+  assert.ok(view.waiting);
+  view.apply({ type: "comment", round: 0, text: "Think of tacos" }, 2);
+  view.apply({ type: "phase", phase: "discussion", round: 1 }, 3);
+  assert.ok(!view.waiting);
+  assert.equal(view.rounds[0]!.comment, "Think of tacos");
+});
+
 test("only answers not yet on screen count as new, and a replay has none", () => {
   const say = (agentId: string, round: number, position: string): DebateEvent =>
     ({ type: "message", agentId, round, text: "", position, revised: false, lookups: [] });

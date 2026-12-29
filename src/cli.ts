@@ -5,8 +5,7 @@ import { DEMO, demoProviders } from "./demo.ts";
 import { detectLanguage, languageTag } from "./language.ts";
 import { Debate } from "./engine.ts";
 import { createView, summary } from "./monitor.ts";
-import { ClaudeProvider } from "./providers/claude.ts";
-import { CodexProvider } from "./providers/codex.ts";
+import { closeAll, connectAll, createProviders } from "./providers/all.ts";
 import { configure } from "./form.ts";
 import { readContextFiles } from "./files.ts";
 import { defaultEffort, PERSONAS, uniqueName } from "./options.ts";
@@ -14,7 +13,7 @@ import { Cancelled, connect, describe } from "./setup.ts";
 import { Store } from "./store.ts";
 import type { Agent, DebateConfig, Model, Outcome } from "./types.ts";
 
-const HELP = `consensus: watch Claude and Codex agents debate until they agree
+const HELP = `consensus: watch Claude, Codex and Gemini agents debate until they agree
 
   consensus                      open the setup screen
   consensus models               show subscriptions, models and reasoning levels
@@ -67,7 +66,7 @@ async function main() {
     const view = createView(DEMO);
     const debate = new Debate({
       config: DEMO, providers: demoProviders(), emit: (event) => view.handle(event),
-      onFailure: (id, error, canDrop) => view.askFailure(id, error, canDrop),
+      onFailure: (id, error, canDrop) => view.askFailure(id, error, canDrop), onRoundEnd: view.askComment,
     });
     view.start(debate);
     try {
@@ -80,12 +79,12 @@ async function main() {
   }
 
   const files = await readContextFiles(values.file);
-  const providers = { claude: new ClaudeProvider(), codex: new CodexProvider() };
+  const providers = createProviders();
   try {
     if (!command) p.intro("Consensus");
     const connections = command
-      ? await Promise.all([providers.claude.connect(), providers.codex.connect()])
-      : await connect([providers.claude, providers.codex]);
+      ? await connectAll(providers)
+      : await connect(Object.values(providers));
     if (command) for (const c of connections) console.log(describe(c));
     const models = connections.flatMap((c) => c.models);
 
@@ -93,7 +92,7 @@ async function main() {
       for (const m of models) console.log(`  ${m.provider}:${m.id.padEnd(28)} ${m.efforts.map((e) => e.id).join(" ") || "(reasoning not adjustable)"}`);
       return;
     }
-    if (!models.length) throw new Error("No models available. Sign in to Claude or Codex first.");
+    if (!models.length) throw new Error("No models available. Sign in to Claude, Codex or Gemini first.");
 
     let config: DebateConfig;
     if (command === "run") {
@@ -116,7 +115,7 @@ async function main() {
     const view = createView(config);
     let conclusion: string | undefined;
     const debate = new Debate({
-      config, providers, onFailure: (id, error, canDrop) => view.askFailure(id, error, canDrop),
+      config, providers, onFailure: (id, error, canDrop) => view.askFailure(id, error, canDrop), onRoundEnd: view.askComment,
       emit: (event) => {
         store.handle(event);
         view.handle(event);
@@ -134,8 +133,7 @@ async function main() {
     console.log(summary(outcome, conclusion));
     console.log(`\nSaved to ${store.dir}`);
   } finally {
-    providers.claude.close();
-    providers.codex.close();
+    closeAll(providers);
   }
 }
 

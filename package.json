@@ -2,7 +2,7 @@
   "name": "consensus",
   "version": "0.1.0",
   "private": true,
-  "description": "Watch Claude and Codex agents debate a topic until they agree.",
+  "description": "Watch Claude, Codex and Gemini agents debate a topic until they agree.",
   "type": "module",
   "bin": {
     "consensus": "src/cli.ts"

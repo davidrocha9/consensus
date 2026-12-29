@@ -1,5 +1,5 @@
 import { loadSetup, restoreSetup, saveSetup, type Setup } from "./last-setup.ts";
-import { defaultEffort, LANGUAGES, MAX_AGENTS, MIN_AGENTS, nameAgents, PERSONAS, ROUNDS, RULES, usage, type Option } from "./options.ts";
+import { defaultEffort, LANGUAGES, MAX_AGENTS, MIN_AGENTS, nameAgents, PERSONAS, PROVIDER_NAMES, ROUNDS, RULES, usage, type Option } from "./options.ts";
 import { openScreen, type Key, type Screen } from "./screen.ts";
 import { Cancelled } from "./setup.ts";
 import { clean, paint, truncate, width, wrap, type Style } from "./text.ts";
@@ -16,7 +16,7 @@ const pad = (text: string, size: number) => {
   return fitted + " ".repeat(Math.max(0, size - width(fitted)));
 };
 
-class TextField {
+export class TextField {
   private chars: string[];
   private cursor: number;
   constructor(value = "") {
@@ -195,7 +195,7 @@ export class Form {
     } else if (enter) {
       switch (COLUMNS[this.column]) {
         case "model":
-          return this.open(`${title} model`, this.models.map((m) => ({ value: m, label: `${m.provider === "claude" ? "Claude" : "Codex "}  ${m.name}`, hint: m.description })),
+          return this.open(`${title} model`, this.models.map((m) => ({ value: m, label: `${PROVIDER_NAMES[m.provider].padEnd(6)}  ${m.name}`, hint: m.description })),
             agent.model, (model: Model) => {
               agent.model = model;
               if (!model.efforts.some((e) => e.id === agent.effort)) agent.effort = defaultEffort(model);
@@ -324,9 +324,9 @@ export class Form {
     for (const [i, agent] of this.agents.entries()) {
       const focused = at(`agent:${i}`);
       const persona = Object.entries(PERSONAS).find(([, v]) => v === agent.persona)?.[0] ?? agent.persona ?? "none";
-      const values = [`${agent.model.provider === "claude" ? "Claude" : "Codex "}  ${agent.model.name}`, agent.effort ?? "n/a", persona, agents[i]!.name];
+      const values = [`${PROVIDER_NAMES[agent.model.provider].padEnd(6)}  ${agent.model.name}`, agent.effort ?? "n/a", persona, agents[i]!.name];
       lines.push(`${focused ? paint("cyan", "›") : " "} ${i + 1} ` + values.map((v, c) =>
-        cell(pad(v, sizes[c]!), focused && this.column === c, c === 0 ? (agent.model.provider === "claude" ? "yellow" : "green") : undefined)).join(" "));
+        cell(pad(v, sizes[c]!), focused && this.column === c, c === 0 ? ({ claude: "yellow", codex: "green", gemini: "blue" } as const)[agent.model.provider] : undefined)).join(" "));
     }
     if (this.agents.length < MAX_AGENTS) {
       const focused = at("add");

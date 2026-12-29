@@ -25,6 +25,8 @@ export interface DebateOptions {
   emit: (event: DebateEvent) => void;
   /** Asked when a turn fails. A failed agent is never silently counted as agreeing. */
   onFailure: (agentId: string, error: Error, canDrop: boolean) => Promise<FailureChoice>;
+  /** Asked after the openings and after each round that another will follow. Without it, rounds run back to back. */
+  onRoundEnd?: (round: number) => Promise<string | undefined>;
 }
 
 export class Debate {
@@ -117,6 +119,7 @@ export class Debate {
     await this.everyoneSpeaks(0, documents + prompts.openingPrompt(topic));
 
     for (let round = 1; (!config.maxRounds || round <= config.maxRounds) && this.active.length >= 2; round++) {
+      await this.hearUser(round - 1);
       emit({ type: "phase", phase: "discussion", round });
       await this.everyoneSpeaks(round, documents + prompts.replyPrompt(topic, this.entries, round));
       if (this.active.length < 2) break;
@@ -139,6 +142,19 @@ export class Debate {
       if (result.passed) return check.statement;
     }
     return undefined;
+  }
+
+  /** Lets the user comment on the round that just ended. What they say joins the transcript. */
+  private async hearUser(round: number) {
+    const { emit, onRoundEnd } = this.options;
+    if (!onRoundEnd) return;
+    const { signal } = this.abort;
+    signal.throwIfAborted();
+    emit({ type: "waiting", round });
+    const text = (await this.unlessEnded(onRoundEnd(round), signal))?.trim();
+    if (!text) return;
+    emit({ type: "comment", round, text });
+    this.entries.push({ speaker: prompts.USER, round, text });
   }
 
   /**
@@ -246,11 +262,16 @@ export class Debate {
     const ask = this.failures.then(() => {
       signal.throwIfAborted();
       this.options.emit({ type: "failure", agentId: id, error: error.message, canDrop });
-      const aborted = new Promise<never>((_, reject) =>
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
-      return Promise.race([this.options.onFailure(id, error, canDrop), aborted]);
+      return this.unlessEnded(this.options.onFailure(id, error, canDrop), signal);
     });
     this.failures = ask.catch(() => {});
     return ask;
+  }
+
+  /** Waits for the user's answer, but not past the end of the debate. */
+  private unlessEnded<T>(answer: Promise<T>, signal: AbortSignal): Promise<T> {
+    const aborted = new Promise<never>((_, reject) =>
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    return Promise.race([answer, aborted]);
   }
 }

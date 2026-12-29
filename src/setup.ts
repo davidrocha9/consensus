@@ -17,7 +17,7 @@ export const describe = (c: Connection) =>
 /** Finds existing CLI logins and offers the official login for any that are signed out. */
 export async function connect(providers: Provider[]): Promise<Connection[]> {
   const spinner = p.spinner();
-  spinner.start("Looking for your Claude and Codex subscriptions");
+  spinner.start("Looking for your Claude, Codex and Gemini subscriptions");
   const connections = await Promise.all(providers.map((provider) => provider.connect()));
   spinner.stop("Subscriptions");
   for (const [i, connection] of connections.entries()) {
@@ -30,7 +30,7 @@ export async function connect(providers: Provider[]): Promise<Connection[]> {
     if (connection.state === "missing") p.log.info(`Install it from ${login.install}`);
     if (connection.state !== "signed-out") continue;
     if (!(await ask(p.confirm({ message: `Sign in to ${connection.label} now?` })))) continue;
-    spawnSync(connection.provider, login.args, { stdio: "inherit" });
+    spawnSync(login.command, login.args, { stdio: "inherit" });
     connections[i] = await providers[i]!.connect();
     p.log.info(describe(connections[i]!));
   }

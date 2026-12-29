@@ -64,6 +64,7 @@ function App() {
         setPage({ at: "live" });
         refresh();
       } else if (message.kind === "event") live.current?.apply(message.event, message.at);
+      else if (message.kind === "show") setPage({ at: "live" });
       else {
         live.current?.finish(Date.now(), message.error);
         refresh();

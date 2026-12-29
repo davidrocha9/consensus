@@ -1,6 +1,8 @@
 import type { Debate } from "./engine.ts";
+import { TextField } from "./form.ts";
+import { notify } from "./notify.ts";
 import { openScreen, type Key, type Screen } from "./screen.ts";
-import { clock, OUTCOMES } from "./options.ts";
+import { clock, OUTCOMES, ROUND_READY } from "./options.ts";
 import { stageFits } from "./scene.ts";
 import { seatOf } from "./seat.ts";
 import { renderStage } from "./stage.ts";
@@ -15,12 +17,14 @@ export interface View {
   start(debate: Debate): void;
   handle(event: DebateEvent): void;
   askFailure(agentId: string, error: Error, canDrop: boolean): Promise<FailureChoice>;
+  /** Missing when nobody is there to comment. */
+  askComment?(round: number): Promise<string | undefined>;
   /** Resolves once the user is done reading the result. */
   closed(): Promise<void>;
   stop(): void;
 }
 
-interface Row { id: string; name: string; color: Style; startedAt?: number; answered?: boolean; answeredAt?: number; revised?: boolean; provider?: "claude" | "codex"; position: string; moves: number; lookup?: string; agrees?: boolean; dropped?: boolean }
+interface Row { id: string; name: string; color: Style; startedAt?: number; answered?: boolean; answeredAt?: number; revised?: boolean; position: string; moves: number; lookup?: string; agrees?: boolean; dropped?: boolean }
 interface Card { previous?: string; lead: string; text: string; lookups?: string[]; badge?: [Style, string] }
 interface Page { label: string; title: string; intro: { heading: string; text: string; style?: Style }[]; cards?: Map<string, Card>; outro: { heading: string; text: string }[] }
 interface Failure { id: string; name: string; error: string; canDrop: boolean; resolve: (choice: FailureChoice) => void }
@@ -38,6 +42,9 @@ export class Dashboard implements View {
   private phase: Extract<DebateEvent, { type: "phase" }> = { type: "phase", phase: "opening", round: 0 };
   private alignment: { round: number; accepted: number; total: number }[] = [];
   private failure?: Failure;
+  /** Set while the debate holds for the user's thoughts; `typing` while they are being written. */
+  private asking?: { field: TextField; typing: boolean; resolve: (text?: string) => void };
+  private pasting = false;
   private outcome?: Outcome;
   private startedAt = Date.now();
   private endedAt?: number;
@@ -54,7 +61,7 @@ export class Dashboard implements View {
   constructor(config: DebateConfig, show = colour) {
     this.config = config;
     this.show = show;
-    this.rows = config.agents.map((a, i) => ({ id: a.id, provider: a.provider, name: oneLine(a.name), color: COLORS[i % COLORS.length]!, position: "", moves: 0 }));
+    this.rows = config.agents.map((a, i) => ({ id: a.id, name: oneLine(a.name), color: COLORS[i % COLORS.length]!, position: "", moves: 0 }));
   }
 
   /** Separate from `start` so tests can drive the dashboard without a terminal. */
@@ -64,7 +71,7 @@ export class Dashboard implements View {
 
   start(debate: Debate) {
     this.attach(debate);
-    this.screen = openScreen((c, r) => this.render(c, r), (_, key) => this.key(key));
+    this.screen = openScreen((c, r) => this.render(c, r), (text, key) => this.key(key, text));
     this.timer = setInterval(() => this.screen?.draw(), 120);
   }
 
@@ -80,6 +87,19 @@ export class Dashboard implements View {
   askFailure = (id: string, error: Error, canDrop: boolean) =>
     new Promise<FailureChoice>((resolve) => {
       this.failure = { id, name: this.row(id).name, error: oneLine(error.message), canDrop, resolve };
+      this.alert(`${this.row(id).name} could not answer. Choose what to do.`);
+      this.screen?.draw();
+    });
+
+  /** Calls the user back, unless they are already here. */
+  private alert(body: string) {
+    if (this.screen && !this.screen.focused) notify(`Consensus: ${truncate(oneLine(this.config.topic), 60)}`, body);
+  }
+
+  askComment = (round: number) =>
+    new Promise<string | undefined>((resolve) => {
+      this.asking = { field: new TextField(), typing: false, resolve };
+      this.alert(ROUND_READY(round));
       this.screen?.draw();
     });
 
@@ -103,6 +123,7 @@ export class Dashboard implements View {
     switch (event.type) {
       case "phase":
         this.phase = event;
+        this.asking = undefined;
         if (event.phase === "discussion") for (const r of this.rows) r.answered = false;
         break;
       case "turn-start":
@@ -156,11 +177,15 @@ export class Dashboard implements View {
         this.alignment.push(event);
         this.page(`Check ${event.round}`, "", true).title += `: ${event.accepted} of ${event.total} aligned`;
         break;
+      case "comment":
+        this.page(event.round ? `Check ${event.round}` : "Opening", "", true).outro.push({ heading: "Your thoughts", text: event.text });
+        break;
       case "dropped":
         row.dropped = true;
         break;
       case "end": {
         this.outcome = event.outcome;
+        this.asking = undefined;
         this.endedAt = Date.now();
         if (event.outcome === "stopped") break;
         const page = this.page("Result", "");
@@ -172,8 +197,11 @@ export class Dashboard implements View {
     if (event.type !== "delta") this.screen?.draw();
   };
 
-  key(key: Key) {
-    const { debate, failure } = this;
+  key(key: Key, text?: string) {
+    if (key.name === "paste-start" || key.name === "paste-end") return void (this.pasting = key.name === "paste-start");
+    if (this.asking?.typing && !(key.ctrl && key.name === "c")) return this.write(this.asking, key, text);
+    if (this.pasting) return; // pasted text is not a series of commands
+    const { debate, failure, asking } = this;
     const quit = key.name === "q" || (key.ctrl && key.name === "c");
     if (key.name === "f" || (this.reader && key.name === "escape")) {
       this.reader = !this.reader;
@@ -213,8 +241,23 @@ export class Dashboard implements View {
       if (!choice || (choice === "drop" && !failure.canDrop)) return;
       this.failure = undefined;
       failure.resolve(choice);
-    } else if (key.name === "p") debate?.setPaused(!debate.paused);
+    } else if (asking && key.name === "c") asking.typing = true;
+    else if (asking && (key.name === "return" || key.name === "enter")) this.answer(asking);
+    else if (key.name === "p" && !asking) debate?.setPaused(!debate.paused);
     else if (key.name === "s") debate?.finish();
+  }
+
+  private write(asking: NonNullable<Dashboard["asking"]>, key: Key, text?: string) {
+    const enter = key.name === "return" || key.name === "enter";
+    if (enter && this.pasting) asking.field.key(" ", {});
+    else if (key.name === "escape" || (enter && !asking.field.value.trim())) asking.typing = false;
+    else if (enter) this.answer(asking, asking.field.value);
+    else asking.field.key(text, key);
+  }
+
+  private answer(asking: NonNullable<Dashboard["asking"]>, text?: string) {
+    this.asking = undefined;
+    asking.resolve(text);
   }
 
   private scrollBy(lines: number) {
@@ -225,6 +268,7 @@ export class Dashboard implements View {
     if (this.outcome) return OUTCOMES[this.outcome];
     const working = [...this.rows, this.moderator].some((r) => r.startedAt);
     if (this.failure) return `${this.failure.name} failed. Waiting for you`;
+    if (this.asking) return "Waiting for your thoughts on this round";
     if (this.debate?.paused) return working ? "Pausing once current turns finish" : "Paused";
     const waiting = this.rows.filter((r) => r.startedAt).length;
     const left = waiting && waiting < this.rows.length ? ` (${waiting} still thinking)` : "";
@@ -248,8 +292,8 @@ export class Dashboard implements View {
 
     const round = this.phase.round || this.alignment.at(-1)?.round;
     const step = round ? `Round ${round}${this.config.maxRounds ? ` of ${this.config.maxRounds}` : ""}` : "Opening";
-    const activity = truncate(`${this.outcome ? "■" : this.debate?.paused || this.failure ? "‖" : spin} ${step}  ${this.activity()}`, max);
-    const attention = this.failure || this.debate?.paused || (this.outcome && this.outcome !== "consensus");
+    const activity = truncate(`${this.outcome ? "■" : this.debate?.paused || this.failure || this.asking ? "‖" : spin} ${step}  ${this.activity()}`, max);
+    const attention = this.failure || this.asking || this.debate?.paused || (this.outcome && this.outcome !== "consensus");
     top.push(paint(["bold", attention ? "yellow" : "green"], activity), "");
 
     const names = Math.min(20, Math.floor(max / 4), Math.max(...this.rows.map((r) => width(r.name))));
@@ -370,7 +414,15 @@ export class Dashboard implements View {
       const error = wrap(`${this.failure.name}: ${this.failure.error}`, max).slice(0, 3);
       return ["", ...error.map((l) => paint("red", l)), paint(["bold", "yellow"], truncate(`r retry${this.failure.canDrop ? "   d drop agent" : ""}   e end and summarize   q stop now`, max))];
     }
+    if (this.asking?.typing) {
+      return ["", paint(["bold", "yellow"], truncate("Your thoughts for the next round", max)), ...this.asking.field.render(max, 4, true),
+        paint("dim", truncate("enter send   esc back to reading", max))];
+    }
     const views = this.reader ? "Tab speaker   Esc back" : `f read   t ${this.theatre ? "debate" : "theatre"}   v stage`;
+    if (this.asking) {
+      const draft = this.asking.field.value.trim() ? "c edit your thoughts   enter continue without them" : "c add your thoughts   enter next round";
+      return [paint("cyan", truncate([browse, views].filter(Boolean).join("   "), max)), paint(["bold", "yellow"], truncate(`${draft}   s summarize   q stop`, max))];
+    }
     const actions = this.outcome ? "q close" : `p ${this.debate?.paused ? "resume" : "pause"}   s summarize   q stop`;
     return [paint("cyan", truncate([browse, views].filter(Boolean).join("   "), max)), paint("dim", truncate(actions, max))];
   }

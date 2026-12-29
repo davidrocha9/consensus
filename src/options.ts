@@ -4,9 +4,12 @@ import type { Agent, Model, Outcome, ProviderId, Rule } from "./types.ts";
 
 export interface Option<T> { value: T; label: string; hint?: string }
 
-export const LOGIN: Record<ProviderId, { args: string[]; install: string }> = {
-  claude: { args: ["auth", "login"], install: "https://code.claude.com/docs" },
-  codex: { args: ["login"], install: "https://developers.openai.com/codex" },
+export const PROVIDER_NAMES: Record<ProviderId, string> = { claude: "Claude", codex: "Codex", gemini: "Gemini" };
+
+export const LOGIN: Record<ProviderId, { command: string; args: string[]; install: string }> = {
+  claude: { command: "claude", args: ["auth", "login"], install: "https://code.claude.com/docs" },
+  codex: { command: "codex", args: ["login"], install: "https://developers.openai.com/codex" },
+  gemini: { command: "agy", args: ["login"], install: "https://antigravity.google/product/antigravity-cli" },
 };
 
 export const PERSONAS: Record<string, string> = {
@@ -65,3 +68,5 @@ export const OUTCOMES: Record<Outcome, string> = {
   consensus: "Consensus reached", "no-consensus": "No consensus", "ended-by-user": "Ended by you", stopped: "Stopped",
 };
 export const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+
+export const ROUND_READY = (round: number) => `${round ? `Round ${round} is done` : "The opening views are in"}. Add your thoughts or continue.`;

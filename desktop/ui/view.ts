@@ -9,6 +9,8 @@ export interface Round {
   messages: Map<string, Message>;
   check?: Check;
   tally?: { accepted: number; total: number };
+  /** What the user said after it. */
+  comment?: string;
 }
 export interface Failure { agentId: string; error: string; canDrop: boolean }
 
@@ -26,6 +28,10 @@ export class DebateView {
   calls = 0;
   paused = false;
   failure?: Failure;
+  /** The debate holds until the user comments or continues. */
+  waiting = false;
+  /** The comment being written, kept here so looking at another debate does not lose it. */
+  draft = "";
   report = "";
   conclusion?: string;
   outcome?: Outcome;
@@ -37,7 +43,7 @@ export class DebateView {
   constructor(config: ShownConfig, id?: string) {
     this.config = config;
     this.id = id;
-    this.agents = config.agents.map(({ id, name, provider }) => ({ id, name, provider, position: "" }));
+    this.agents = config.agents.map(({ id, name }) => ({ id, name, position: "" }));
   }
 
   static replay(config: ShownConfig, events: Timed[], id: string): DebateView {
@@ -106,6 +112,7 @@ export class DebateView {
     switch (event.type) {
       case "phase":
         this.phase = event;
+        this.waiting = false;
         break;
       case "turn-start": {
         const performer = this.find(event.agentId);
@@ -136,6 +143,13 @@ export class DebateView {
       case "tally":
         this.at(event.round).tally = event;
         break;
+      case "waiting":
+        this.waiting = true;
+        this.draft = "";
+        break;
+      case "comment":
+        this.at(event.round).comment = event.text;
+        break;
       case "failure":
         this.failure = event;
         break;
@@ -164,7 +178,7 @@ export class DebateView {
     if (!this.outcome) this.broken ??= error ?? "This debate was interrupted before it finished.";
     this.endedAt ??= at;
     this.failure = undefined;
-    this.paused = false;
+    this.paused = this.waiting = false;
     for (const performer of [...this.agents, this.moderator]) performer.startedAt = performer.lookup = undefined;
   }
 }

@@ -3,7 +3,7 @@
 export type Mood = "idle" | "think" | "search" | "talk" | "sleep" | "error" | "cheer" | "gone";
 export type Rgb = readonly [number, number, number];
 export interface Seat {
-  kind: "claude" | "codex" | "host";
+  kind: Character | "host";
   name: string;
   color: Rgb;
   mood: Mood;
@@ -16,58 +16,107 @@ export interface Seat {
 /** Nameplate colours, in seat order. */
 export const PLATES: Rgb[] = [[90, 214, 225], [232, 130, 220], [240, 210, 90], [120, 215, 130], [120, 165, 255], [245, 120, 115]];
 
-// Each character is one pixel; terminal cells show two stacked pixels with a half block.
-// E eye, M mouth, K bow tie or accent in the agent's own colour, "." transparent.
-export const SPRITES: Record<Seat["kind"], { pixels: string[]; colors: Record<string, Rgb> }> = {
-  claude: {
-    pixels: [
-      "...........",
-      ".ooooooooo.",
-      ".OOOOOOOOO.",
-      ".OOEOOOEOO.",
-      ".OOEOOOEOO.",
-      "OOOOOOOOOOO",
-      "OOOOMMMOOOO",
-      ".OOOOOOOOO.",
-      ".OOKKKKKOO.",
-      ".OOOOOOOOO.",
-      ".O.O...O.O.",
-    ],
-    colors: { O: [217, 119, 87], o: [235, 148, 115] },
-  },
-  codex: {
-    pixels: [
-      "...ooooo...",
-      ".ooooooooo.",
-      "oOOOOOOOOOo",
-      "OOEOOOOOOOO",
-      "OOOEOOOOOOO",
-      "OOEOOMMMOOO",
-      "OOOOOOOOOOO",
-      "POOOOOOOOOP",
-      ".POKKKKKOP.",
-      "..PPPPPPP..",
-      "..PPPPPPP..",
-    ],
-    colors: { o: [142, 162, 255], O: [96, 110, 245], P: [74, 78, 205] },
-  },
-  host: {
-    pixels: [
-      ".....Y.....",
-      ".....S.....",
-      "..SSSSSSS..",
-      ".SVVVVVVVS.",
-      "HSVEVVVEVSH",
-      "HSVVVVVVVSH",
-      ".SVVMMMVVS.",
-      "..SSSSSSS..",
-      "..TKKTKKT..",
-      ".TTTKKKTTT.",
-      ".TTTTWTTTT.",
-    ],
-    colors: { S: [205, 211, 224], V: [28, 34, 56], H: [240, 180, 60], Y: [255, 90, 90], T: [46, 50, 78], W: [240, 240, 245] },
-  },
+/** One character per seat, in the seat's colour. None stands for a company or a model. */
+const CHARACTERS = ["cat", "bunny", "bear", "frog", "owl", "fox"] as const;
+export type Character = (typeof CHARACTERS)[number];
+export const characterAt = (seat: number): Character => CHARACTERS[seat % CHARACTERS.length]!;
+
+// Each letter is one pixel; terminal cells show two stacked pixels with a half block. "." is transparent.
+// E eye, M mouth. Characters: O body, P shade, W light, N nose, B beak. Host: K bow tie, the rest in HOST.
+export const SPRITES: Record<Seat["kind"], string[]> = {
+  cat: [
+    ".O.......O.",
+    ".OO.....OO.",
+    ".OPO...OPO.",
+    ".OOOOOOOOO.",
+    ".OEOOOOOEO.",
+    ".OEOOOOOEO.",
+    "WWOOWNWOOWW",
+    ".OOOMMMOOO.",
+    "..OOOOOOO..",
+    "..OWWWWWO..",
+    "..OO...OO..",
+  ],
+  bunny: [
+    "..OO...OO..",
+    "..OP...PO..",
+    "..OP...PO..",
+    "..OOOOOOO..",
+    ".OEOOOOOEO.",
+    ".OEOOOOOEO.",
+    ".OOOONOOOO.",
+    ".OOOMMMOOO.",
+    "..OOOOOOO..",
+    "..OWWWWWO..",
+    "..WW...WW..",
+  ],
+  bear: [
+    ".OO.....OO.",
+    "OPPO...OPPO",
+    "OPOOOOOOOPO",
+    ".OOOOOOOOO.",
+    ".OOEOOOEOO.",
+    ".OOEOOOEOO.",
+    ".OOWWNWWOO.",
+    ".OOWMMMWOO.",
+    "..OOWWWOO..",
+    ".OOOOOOOOO.",
+    ".OO.....OO.",
+  ],
+  frog: [
+    ".OOO...OOO.",
+    ".WEW...WEW.",
+    ".WEW...WEW.",
+    "OOOOOOOOOOO",
+    "OOOOOOOOOOO",
+    "OPOOOOOOOPO",
+    "OOOMMMMMOOO",
+    ".OOOOOOOOO.",
+    ".OWWWWWWWO.",
+    "OOOWWWWWOOO",
+    "OO.OO.OO.OO",
+  ],
+  owl: [
+    ".O.......O.",
+    ".OOOOOOOOO.",
+    ".OWWWOWWWO.",
+    ".OWEWOWEWO.",
+    ".OWEWOWEWO.",
+    ".OWWWBWWWO.",
+    ".OOOMMMOOO.",
+    "POOOOOOOOOP",
+    "POWOWOWOWOP",
+    ".OOOOOOOOO.",
+    "..BB...BB..",
+  ],
+  fox: [
+    "P.........P",
+    "PO.......OP",
+    "OOO.....OOO",
+    ".OOOOOOOOO.",
+    ".OEOOOOOEO.",
+    ".OEOOOOOEO.",
+    ".WWOOOOOWW.",
+    "..WWMMMWW..",
+    "...WWNWW...",
+    "..OOWWWOO..",
+    "..OO...OO..",
+  ],
+  host: [
+    ".....Y.....",
+    ".....S.....",
+    "..SSSSSSS..",
+    ".SVVVVVVVS.",
+    "HSVEVVVEVSH",
+    "HSVVVVVVVSH",
+    ".SVVMMMVVS.",
+    "..SSSSSSS..",
+    "..TKKTKKT..",
+    ".TTTKKKTTT.",
+    ".TTTTWTTTT.",
+  ],
 };
+const HOST: Record<string, Rgb> = { S: [205, 211, 224], V: [28, 34, 56], H: [240, 180, 60], Y: [255, 90, 90], T: [46, 50, 78], W: [240, 240, 245], M: [28, 34, 56], E: [120, 230, 255] };
 const SPRITE_WIDTH = 11;
 const SPRITE_HEIGHT = 11;
 export const MIN_SLOT = SPRITE_WIDTH + 1;
@@ -80,6 +129,18 @@ const RED: Rgb = [245, 95, 95];
 const CONFETTI: Rgb[] = [GOLD, GREEN, RED, [110, 170, 255], [220, 130, 255]];
 
 export const mix = (a: Rgb, b: Rgb, t: number): Rgb => [0, 1, 2].map((i) => Math.round(a[i]! + (b[i]! - a[i]!) * t)) as unknown as Rgb;
+/** The colour of one letter of a sprite, for a character sitting in a seat of the given colour. */
+export function inkOf(kind: Seat["kind"], letter: string, color: Rgb): Rgb {
+  if (kind === "host") return letter === "K" ? color : HOST[letter]!;
+  switch (letter) {
+    case "E": case "N": return INK;
+    case "P": return mix(color, INK, 0.35);
+    case "W": return mix(color, WHITE, 0.8);
+    case "B": return GOLD;
+    case "M": return kind === "fox" || kind === "bear" ? mix(color, WHITE, 0.8) : color; // what a closed mouth sits on
+    default: return color;
+  }
+}
 /** Stable pseudo-random value in 0..1, so frames differ only by time. */
 const noise = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -190,7 +251,7 @@ export function paintStage(agents: Seat[], host: Seat, sign: string, size: numbe
   }
 
   for (const { seat, x } of seats) {
-    const head = Math.floor((seated(x) - SPRITE_HEIGHT * scale) / 2) - 1;
+    const head = Math.floor((seated(x) - SPRITE_HEIGHT * scale) / 2) - scale; // clear of the ears
     const bubble = bubbleText(seat, slot - 1, now);
     if (bubble.text) {
       const dark = seat.mood === "think" || seat.mood === "sleep" || seat.mood === "idle" && seat.aligned === undefined;
@@ -221,38 +282,34 @@ function drawCharacter(canvas: Scene, { kind, mood, color }: Seat, left: number,
       canvas.set(left + x * scale + dx, top + y * scale + dy, ink);
     }
   };
-  const { pixels, colors } = SPRITES[kind];
+  const pixels = SPRITES[kind];
   const blink = mood === "sleep" || mood === "gone" || (mood === "idle" && now % 3600 < 160);
   const look = mood === "search" || (kind === "host" && mood === "think") ? [-1, 0, 1, 0][Math.floor(now / 350) % 4]! : 0;
   const lift = mood === "think" && kind !== "host" ? -1 : 0;
   const talking = mood === "talk" && Math.floor(now / 170) % 2 === 0;
-  const eye: Rgb = kind === "claude" ? INK : kind === "codex" ? WHITE : mood === "error" ? GOLD : [120, 230, 255];
-  const body = colors.O ?? colors.V!;
+  const host = kind === "host";
+  const eye = host && mood === "error" ? GOLD : inkOf(kind, "E", color);
+  const body = host ? HOST.V! : kind === "frog" || kind === "owl" ? inkOf(kind, "W", color) : color; // around the eyes
   const paint = (c: Rgb): Rgb => (mood === "gone" ? mix([70, 66, 84], c, 0.15) : c);
 
   pixels.forEach((line, y) => [...line].forEach((p, x) => {
     if (p === ".") return;
-    const under = p === "E" || p === "M" ? body : p === "K" ? color : p === "Y" && Math.floor(now / 400) % 2 ? mix(colors.Y!, INK, 0.5) : colors[p]!;
+    const under = p === "E" ? body : p === "Y" && Math.floor(now / 400) % 2 ? mix(HOST.Y!, INK, 0.5) : inkOf(kind, p, color);
     pixel(x, y, paint(under));
   }));
   pixels.forEach((line, y) => [...line].forEach((p, x) => {
     if (p === "E") {
       // Closed eyes are a single dash on the lower eye row.
-      const closed = blink && kind !== "codex";
-      if (closed && line === pixels[y + 1]) return;
-      pixel(x + look, y + (closed ? 0 : lift), paint(closed ? mix(eye, body, 0.45) : blink ? mix(eye, body, 0.6) : eye));
+      if (blink && line === pixels[y + 1]) return;
+      pixel(x + look, y + (blink ? 0 : lift), paint(blink ? mix(eye, body, 0.45) : eye));
     } else if (p === "M") {
-      const middle = x === line.indexOf("M") + 1;
-      if (kind === "codex") {
-        // The mouth is a terminal cursor: it blinks when idle and runs while busy.
-        const on = mood === "talk" ? talking || middle : mood === "think" ? Math.floor(now / 250) % 3 === x - line.indexOf("M") : Math.floor(now / 500) % 2 === 0;
-        if (on || mood === "cheer") pixel(x, y, paint(eye));
-      } else if (talking || mood === "cheer" || (middle && (mood === "error" || mood === "talk"))) {
+      const middle = x === (line.indexOf("M") + line.lastIndexOf("M")) / 2;
+      if (talking || mood === "cheer" || (middle && (mood === "error" || mood === "talk"))) {
         pixel(x, y, paint(eye));
       }
     }
   }));
   if (mood === "cheer") {
-    for (const x of [-1, SPRITE_WIDTH]) for (const y of [2, 3, 4]) pixel(x, y, colors.O ?? colors.S!);
+    for (const x of [-1, SPRITE_WIDTH]) for (const y of [2, 3, 4]) pixel(x, y, host ? HOST.S! : color);
   }
 }

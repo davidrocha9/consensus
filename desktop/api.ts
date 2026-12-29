@@ -16,6 +16,8 @@ export type PastAction = "rename" | "pin" | "archive" | "reveal" | "delete";
 export type Update =
   | { kind: "started"; id?: string; config: ShownConfig }
   | { kind: "event"; at: number; event: DebateEvent }
+  /** The user clicked a notification about the running debate. */
+  | { kind: "show" }
   /** `error` is set when the debate broke down instead of ending. */
   | { kind: "finished"; error?: string };
 
@@ -32,6 +34,8 @@ export interface Api {
   demo(): Promise<void>;
   control(action: Control): Promise<void>;
   resolveFailure(choice: FailureChoice): Promise<void>;
+  /** Moves on to the next round, with the user's thoughts on the last one if there are any. */
+  comment(text: string): Promise<void>;
   history(): Promise<Past[]>;
   open(id: string): Promise<{ config: ShownConfig; events: Timed[] }>;
   search(query: string): Promise<Match[]>;
@@ -51,4 +55,4 @@ export interface Bridge extends Api {
 }
 
 export const METHODS = ["connect", "signIn", "chooseFiles", "addPaths", "removeFile", "start", "demo", "control",
-  "resolveFailure", "history", "open", "search", "label", "menu", "remove", "reveal", "openLink"] as const satisfies (keyof Api)[];
+  "resolveFailure", "comment", "history", "open", "search", "label", "menu", "remove", "reveal", "openLink"] as const satisfies (keyof Api)[];

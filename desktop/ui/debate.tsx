@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { clock, OUTCOMES } from "../../src/options.ts";
-import { PLATES } from "../../src/scene.ts";
+import { characterAt, PLATES } from "../../src/scene.ts";
 import type { Performer } from "../../src/seat.ts";
 import { MODERATOR, type FailureChoice } from "../../src/types.ts";
 import { api } from "./bridge.ts";
@@ -29,6 +29,7 @@ function activity(view: DebateView): string {
   if (view.broken) return "Interrupted";
   if (view.outcome) return OUTCOMES[view.outcome];
   if (view.failure) return `${view.find(view.failure.agentId).name} needs your help`;
+  if (view.waiting) return "Waiting for your thoughts";
   const working = view.agents.filter((a) => a.startedAt).length;
   if (view.paused) return working || view.moderator.startedAt ? "Pausing once current turns finish" : "Paused";
   const left = working && working < view.agents.filter((a) => !a.dropped).length ? `, ${working} to go` : "";
@@ -92,7 +93,7 @@ export function DebatePage({ view, live, title }: { view: DebateView; live: bool
     const onKey = (e: KeyboardEvent) => {
       const { target } = e;
       const { place, board } = now.current;
-      if (e.metaKey || e.ctrlKey || e.altKey || !place || target instanceof HTMLInputElement) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || !place || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
       if (e.key === "Tab") tabbed.current = true;
       // Space presses a button reached with Tab, but not one that merely kept focus after a click.
       const space = e.key === " " && !(tabbed.current && (target as Element).closest("button, summary"));
@@ -150,6 +151,7 @@ export function DebatePage({ view, live, title }: { view: DebateView; live: bool
         </section>
       </div>
       {view.failure && live && <FailureBar view={view} />}
+      {view.waiting && live && <CommentBar key={newest} view={view} />}
       <footer class="bar"><Status view={view} live={live} /></footer>
     </article>
   );
@@ -204,7 +206,7 @@ function Board({ view, round, selected, pick }: { view: DebateView; round: numbe
                 {message.revised && round > 0 && <span class="changed" title="Changed position"><Icon name="changed" size={14} />changed</span>}
                 {verdict && <span class={verdict.agrees ? "yes" : "no"} title={verdict.note}><Verdict agrees={verdict.agrees} /></span>}
               </>;
-        return row(agent, <Sprite kind={agent.provider!} color={PLATES[i % PLATES.length]!} />, status,
+        return row(agent, <Sprite kind={characterAt(i)} color={PLATES[i % PLATES.length]!} />, status,
           <span key={last?.position} class={message ? "position" : "position muted"} title={last?.position}>{last?.position ?? (busy ? "Writing an opening view" : "No position yet")}</span>);
       })}
       {row(moderator, <Sprite kind="host" color={[240, 240, 245]} />,
@@ -233,6 +235,7 @@ function Answers({ view, id, round, all, setAll, files }: { view: DebateView; id
         <section key={`${id} ${r.round}`} data-round={r.round}>
           {all && <h3 class="round">{roundName(r.round)}</h3>}
           {id === MODERATOR ? <CheckBody view={view} found={r} files={files} /> : <Answer message={r.messages.get(id)!} found={r} files={files} />}
+          {r.comment && <div class="comment"><h4>Your thoughts after {r.round ? roundName(r.round) : "the opening"}</h4><p>{r.comment}</p></div>}
         </section>
       ))}
       {waiting ? <p class="muted waiting">{performer.lookup ? `Looking up ${performer.lookup}` : id === MODERATOR ? "Checking for agreement…" : "Thinking…"}</p>
@@ -269,7 +272,7 @@ function CheckBody({ view, found, files }: { view: DebateView; found: Round; fil
           const verdict = check.agents.find((a) => a.agentId === agent.id);
           return verdict && (
             <li key={agent.id}>
-              <Sprite kind={agent.provider!} color={PLATES[i % PLATES.length]!} />
+              <Sprite kind={characterAt(i)} color={PLATES[i % PLATES.length]!} />
               <div><strong>{agent.name}</strong> <span class={verdict.agrees ? "yes" : "no"}><Verdict agrees={verdict.agrees} /></span><p>{verdict.note}</p></div>
             </li>
           );
@@ -305,7 +308,7 @@ function Result({ view, files }: { view: DebateView; files: string[] }) {
 }
 
 const statusIcon = (view: DebateView): IconName =>
-  view.broken ? "alert" : view.outcome ? (view.outcome === "consensus" ? "yes" : "none") : view.failure ? "warning" : view.paused ? "pause" : "busy";
+  view.broken ? "alert" : view.outcome ? (view.outcome === "consensus" ? "yes" : "none") : view.failure ? "warning" : view.waiting ? "one" : view.paused ? "pause" : "busy";
 
 function Status({ view, live }: { view: DebateView; live: boolean }) {
   const [, tick] = useState(0);
@@ -322,12 +325,31 @@ function Status({ view, live }: { view: DebateView; live: boolean }) {
         <div class="actions">
           <button title="Stop without a report" onClick={() => void api.control("stop")}><Icon name="stop" />Stop now</button>
           {!view.failure && <>
-            <button onClick={() => void api.control(view.paused ? "resume" : "pause")}><Icon name={view.paused ? "play" : "pause"} />{view.paused ? "Resume" : "Pause"}</button>
-            <button class="primary" disabled={view.phase.phase === "report"} onClick={() => void api.control("finish")}><Icon name="finish" />End and summarize</button>
+            {!view.waiting && <button onClick={() => void api.control(view.paused ? "resume" : "pause")}><Icon name={view.paused ? "play" : "pause"} />{view.paused ? "Resume" : "Pause"}</button>}
+            <button class={view.waiting ? undefined : "primary"} disabled={view.phase.phase === "report"} onClick={() => void api.control("finish")}><Icon name="finish" />End and summarize</button>
           </>}
         </div>
       ) : view.id && <button onClick={() => void api.reveal(view.id!)}><Icon name="folder" />Show transcript in Finder</button>}
     </>
+  );
+}
+
+/** Holds the debate between rounds. It never takes the focus, so the arrow keys keep working for reading. */
+function CommentBar({ view }: { view: DebateView }) {
+  const [text, setText] = useState(view.draft);
+  const send = () => text.trim() && void api.comment(text);
+  return (
+    <form class="comment-bar" onSubmit={(e) => (e.preventDefault(), send())}>
+      <textarea rows={2} aria-label="Your thoughts" placeholder="What do you think of their answers? Every agent reads this before the next round." value={text}
+        onInput={(e) => setText((view.draft = e.currentTarget.value))}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.isComposing) (e.preventDefault(), send());
+        }} />
+      <div class="actions">
+        <button type="button" onClick={() => void api.comment("")}>Continue without comment</button>
+        <button class="primary" disabled={!text.trim()}><Icon name="send" />Send and continue</button>
+      </div>
+    </form>
   );
 }
 

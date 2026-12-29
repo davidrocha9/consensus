@@ -1,14 +1,14 @@
 import { spawn } from "node:child_process";
 import { basename, join } from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell } from "electron";
 import { DEMO, demoProviders } from "../src/demo.ts";
 import { Debate, type DebateOptions } from "../src/engine.ts";
 import { addContextFile, readContextFile } from "../src/files.ts";
 import { detectLanguage } from "../src/language.ts";
 import { loadSetup, restoreSetup, saveSetup, type Setup } from "../src/last-setup.ts";
-import { LOGIN, nameAgents } from "../src/options.ts";
-import { ClaudeProvider } from "../src/providers/claude.ts";
-import { CodexProvider } from "../src/providers/codex.ts";
+import { LOGIN, nameAgents, ROUND_READY } from "../src/options.ts";
+import { notify } from "../src/notify.ts";
+import { closeAll, connectAll, createProviders } from "../src/providers/all.ts";
 import { cleanup } from "../src/providers/process.ts";
 import { Store } from "../src/store.ts";
 import type { ContextFile, DebateConfig, FailureChoice, Model } from "../src/types.ts";
@@ -17,18 +17,40 @@ import { debateDir, labelPast, listPast, openPast, searchPast } from "./history.
 import { useShellPath } from "./path.ts";
 
 let win: BrowserWindow | undefined;
-let providers = { claude: new ClaudeProvider(), codex: new CodexProvider() };
+let providers = createProviders();
 let models: Model[] = [];
 let files: ContextFile[] = [];
 let running: Debate | undefined;
 let runningId: string | undefined;
 let answerFailure: ((choice: FailureChoice) => void) | undefined;
+let answerRound: ((text: string) => void) | undefined;
 const pathReady = useShellPath();
 
 const send = (update: Update) => {
   if (win && !win.isDestroyed()) win.webContents.send("update", update);
 };
 const info = (list: ContextFile[]) => list.map(({ name, text }) => ({ name, characters: text.length }));
+
+let notice: Notification | undefined;
+/** Calls the user back when the debate needs them, unless they are already here. */
+function callUser(topic: string, body: string) {
+  if (win?.isFocused()) return;
+  const title = topic.replace(/\s+/g, " ").slice(0, 80);
+  if (!Notification.isSupported()) return notify(title, body);
+  notice = new Notification({ title, body });
+  notice.on("click", () => {
+    if (win?.isMinimized()) win.restore();
+    win?.show();
+    app.focus({ steal: true });
+    send({ kind: "show" });
+  });
+  notice.on("failed", () => notify(title, body)); // macOS may refuse an app that is not fully signed
+  notice.show();
+}
+const dismiss = () => {
+  notice?.close();
+  notice = undefined;
+};
 
 let adding: Promise<unknown> = Promise.resolve();
 /** One batch at a time, so two quick drops cannot overwrite each other. */
@@ -56,13 +78,21 @@ function launch(config: DebateConfig, using: DebateOptions["providers"], store?:
       store?.handle(event);
       send({ kind: "event", at: Date.now(), event });
     },
-    onFailure: () => new Promise((resolve) => (answerFailure = resolve)),
+    onFailure: (id) => new Promise((resolve) => {
+      answerFailure = resolve;
+      callUser(config.topic, `${config.agents.find((a) => a.id === id)?.name ?? "The moderator"} could not answer. Choose what to do.`);
+    }),
+    onRoundEnd: (round) => new Promise((resolve) => {
+      answerRound = resolve;
+      callUser(config.topic, ROUND_READY(round));
+    }),
   });
   running = debate;
   runningId = store && basename(store.dir);
   send({ kind: "started", id: runningId, config: { ...config, files: info(config.files ?? []) } });
   const done = (error?: string) => {
-    running = runningId = answerFailure = undefined;
+    running = runningId = answerFailure = answerRound = undefined;
+    dismiss();
     send({ kind: "finished", error });
   };
   debate.run().then(() => done(), (e: Error) => done(e.message));
@@ -73,10 +103,10 @@ const api: Api = {
     await pathReady;
     if (!running) {
       // Fresh processes, so a sign-in made since the last look is noticed.
-      providers.codex.close();
-      providers = { claude: new ClaudeProvider(), codex: new CodexProvider() };
+      closeAll(providers);
+      providers = createProviders();
     }
-    const connections = await Promise.all([providers.claude.connect(), providers.codex.connect()]);
+    const connections = await connectAll(providers);
     models = connections.flatMap((c) => c.models);
     return { connections, saved: restoreSetup(loadSetup(), models) };
   },
@@ -84,7 +114,7 @@ const api: Api = {
     if (!Object.hasOwn(LOGIN, provider)) throw new Error("Unknown provider");
     await pathReady;
     // The official CLI opens the browser and keeps the login; this app never sees it.
-    const child = spawn(provider, LOGIN[provider].args, { stdio: "ignore", timeout: 5 * 60_000 });
+    const child = spawn(LOGIN[provider].command, LOGIN[provider].args, { stdio: "ignore", timeout: 5 * 60_000 });
     await new Promise<void>((resolve, reject) => child.once("error", reject).once("close", () => resolve()));
   },
   async chooseFiles() {
@@ -123,8 +153,14 @@ const api: Api = {
     else if (action === "stop") running?.stop();
   },
   async resolveFailure(choice) {
+    dismiss();
     answerFailure?.(choice);
     answerFailure = undefined;
+  },
+  async comment(text) {
+    dismiss();
+    answerRound?.(text);
+    answerRound = undefined;
   },
   history: () => listPast(),
   open: (id) => openPast(id),

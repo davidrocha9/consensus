@@ -77,6 +77,32 @@ test("failure keys resolve the choice; other keys control the debate", async () 
   assert.deepEqual(t.calls, ["pause true", "finish", "stop"]);
 });
 
+test("thoughts are typed between rounds without triggering commands", async () => {
+  const t = setup();
+  t.say(0);
+  const type = (text: string) => [...text].forEach((c) => t.view.key({ name: c }, c));
+  const comment = t.view.askComment(0);
+  assert.ok(t.screen().includes("c add your thoughts") && !t.screen().includes("p pause"));
+  t.press("p", "c");
+  type("stop q");
+  t.press("escape");
+  assert.ok(t.screen().includes("c edit your thoughts"));
+  t.press("c", "paste-start", "return");
+  type("ps");
+  t.press("paste-end");
+  assert.ok(t.screen().includes("stop q ps"));
+  for (const [columns, rows] of [[50, 14], [80, 24]] as const) assert.equal(t.view.render(columns, rows).length, rows);
+  t.press("return");
+  assert.equal(await comment, "stop q ps");
+  assert.deepEqual(t.calls, []);
+  t.view.handle({ type: "comment", round: 0, text: "stop q ps" });
+  assert.match(t.screen(120, 90), /Your thoughts[^]*stop q ps/);
+
+  const skipped = t.view.askComment(1);
+  t.press("return");
+  assert.equal(await skipped, undefined);
+});
+
 test("the result stays open until closed", async () => {
   const t = setup();
   t.say(0);

@@ -21,8 +21,8 @@ export function cleanup() {
 }
 process.on("exit", cleanup);
 
-export function start(command: string, args: string[], onLine: (message: any) => void) {
-  const child = spawn(command, args, { cwd: emptyDir(), stdio: ["pipe", "pipe", "pipe"] });
+export function start(command: string, args: string[], onLine: (message: any) => void, cwd = emptyDir()) {
+  const child = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
   children.add(child);
   let stderr = "";
   child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4000)));

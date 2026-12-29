@@ -254,6 +254,11 @@ details ul { padding-top: 6px; display: grid; gap: 3px; overflow-wrap: anywhere;
 .failure { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 28px; border-top: 2px solid var(--curtain); background: var(--raised); flex: none; }
 .failure p { max-height: 6.2em; overflow-y: auto; overflow-wrap: anywhere; -webkit-user-select: text; }
 
+.comment-bar { display: flex; align-items: flex-end; gap: 14px; padding: 12px 28px; border-top: 2px solid var(--curtain); background: var(--raised); flex: none; animation: enter .28s var(--glide); }
+.comment-bar textarea { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: inherit; font: inherit; line-height: 1.45; resize: none; field-sizing: content; min-height: 3.9em; max-height: 9em; }
+.comment-bar textarea::placeholder { color: var(--muted); opacity: 1; }
+.comment { border-left: 3px solid var(--curtain); padding-left: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 .drop { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; gap: 12px; align-content: center; justify-items: center; background: #1a1430e6; color: #ffcd5a; font: 30px "Young Serif", serif; pointer-events: none; }
 
 /* Motion: things arrive once, and nothing loops except work in progress */
