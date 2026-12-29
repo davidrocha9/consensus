@@ -1,0 +1,33 @@
+# Dependencies and builds
+node_modules/
+desktop/dist/
+release/
+*.tsbuildinfo
+coverage/
+
+# Secrets and credentials
+.env*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+credentials*.json
+auth.json
+
+# Saved debates and personal settings (normally in ~/.consensus)
+.consensus/
+transcript.md
+events.jsonl
+
+# Local agent and editor settings
+.claude/
+.codex/
+.idea/
+.vscode/
+
+# System files and logs
+.DS_Store
+*.log

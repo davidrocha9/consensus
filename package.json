@@ -1,0 +1,39 @@
+{
+  "name": "consensus",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Watch Claude and Codex agents debate a topic until they agree.",
+  "type": "module",
+  "bin": {
+    "consensus": "src/cli.ts"
+  },
+  "engines": {
+    "bun": ">=1.2.20"
+  },
+  "scripts": {
+    "start": "bun src/cli.ts",
+    "desktop": "bun desktop/build.ts && electron desktop/dist",
+    "desktop:package": "bun desktop/build.ts --package",
+    "test": "bun test --timeout 10000",
+    "typecheck": "tsc && tsc -p desktop"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.1",
+    "franc-min": "^6.2.0",
+    "mammoth": "^1.13.1",
+    "unpdf": "^3.1.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "@fontsource/young-serif": "^6.0.1",
+    "@types/bun": "^1.2.20",
+    "electron": "^45.8.2",
+    "lucide": "^1.96.0",
+    "preact": "^11.3.0",
+    "typescript": "^7.1.2"
+  },
+  "trustedDependencies": [
+    "electron"
+  ]
+}
